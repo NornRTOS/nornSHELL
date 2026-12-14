@@ -1,7 +1,6 @@
 # Third-party components
 
-nornSHELL contains no third-party code. Everything in this repository is part of the
-Licensed Work under LICENSE.md.
+nornSHELL contains no third-party code. Everything in this repository is under LICENSE.md (Apache License 2.0).
 
 When linked into an ESP32 or AVR image, the toolchain's libc is used for nothing beyond
 what nornCore already needs; nosh does its own number formatting and string handling.

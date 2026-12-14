@@ -99,7 +99,14 @@ console UART's receive stream on both boards, so the shell costs nothing while i
 Strings for the AVR: names and texts of a command go through `NOSH_CMD()`, `NOSH_CMD_STATIC()`
 or `NOSH_PROGMEM`, messages inside a function through `NOSH_STR()`; both are the identity
 on the ESP32. `nosh_config.h` next to the application overrides `NOSH_CFG_LINE_LEN`,
-`NOSH_CFG_MAX_ARGS`, `NOSH_CFG_POLL_MS`, `NOSH_CFG_ECHO` and `NOSH_CFG_PROMPT`.
+`NOSH_CFG_MAX_ARGS`, `NOSH_CFG_POLL_MS`, `NOSH_CFG_ECHO`, `NOSH_CFG_PROMPT` and
+`NOSH_CFG_GRAB_PROMPT`.
+
+A command that needs more than one line (a JSON text pasted over several, say) calls
+`nosh_grabLines(fn, arg)` and returns: every following line goes to `fn` as typed, until
+`fn` returns false and the next line is a command again. The prompt is `> ` meanwhile;
+the line editor and the length limit work as usual. nornSerialize's `json buf` is the
+first user (the lines until a single `.`).
 
 ## Tests
 
@@ -124,10 +131,11 @@ nosh_stopRequested(); the shell example has the `work` program and the CI dialog
 stops and waits for it in QEMU. 2026-11-16: the console transport on
 nornCore's receive stream (UART_CFG_RX_STREAM), interrupt driven on the AVR too.
 2026-11-18: `restart`, the mutex note in `stop`, the switch count in `sched`
-(RTOS_CFG_RUNTIME_STATS 2) and module levels in `log`.
+(RTOS_CFG_RUNTIME_STATS 2) and module levels in `log`. 2026-12-04: `nosh_grabLines`, a
+command taking the following lines (77 bytes on the ESP32, 99 on the AVR, in nosh.c).
 Measurements in nornInternal/nornSHELL/measurements.md; the user guide chapter is in nornDocs.
 
 ## Licence
 
-Business Source License 1.1 with the Additional Use Grant in LICENSE.md (Tenforward AB);
-no third-party code, THIRD_PARTY_LICENSES.md.
+Apache License 2.0 (LICENSE.md, NOTICE), Tenforward AB; no third-party code,
+THIRD_PARTY_LICENSES.md.

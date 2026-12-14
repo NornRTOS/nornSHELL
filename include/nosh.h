@@ -77,6 +77,10 @@
 #ifndef NOSH_CFG_PROMPT
 #define NOSH_CFG_PROMPT         "nosh> "
 #endif
+/** The prompt while a command takes the following lines (nosh_grabLines). */
+#ifndef NOSH_CFG_GRAB_PROMPT
+#define NOSH_CFG_GRAB_PROMPT    "> "
+#endif
 /** Stack of the shell task created by nosh_enableUart(): the default set's commands
     print tables; a module command such as `net` or `config` needs this much. */
 #ifndef NOSH_CFG_UART_STACK
@@ -225,6 +229,25 @@ int nosh_enableDefault(const nosh_io_t *pIo, uint8_t prio, void *pStack, size_t 
  *     main(), before rtos_start().
  */
 void nosh_add(nosh_cmd_t *pCmd);
+
+/* ---- a command that reads the following lines ---------------------------------------- */
+
+/** Receives one complete line: without CR or LF, zero terminated, in the shell's own line
+    buffer (copy what must be kept). Returns true to receive the next line too, false to
+    hand the lines back to the dispatcher. */
+typedef bool (*nosh_lineFn_t)(const char *line, void *arg);
+
+/**
+ * @brief From within a command: the lines typed after it go to @p fn, until it says no.
+ *
+ * For input that does not fit one command line, a JSON text pasted over several lines
+ * say: the command calls this and returns; every following line goes to @p fn with
+ * @p arg, as typed and untokenized, until @p fn returns false, whereupon the next line is
+ * a command again. The prompt is NOSH_CFG_GRAB_PROMPT meanwhile. The line editor works as
+ * usual; a line too long is reported and dropped, not handed to @p fn. @p fn NULL
+ * cancels. Shell task only.
+ */
+void nosh_grabLines(nosh_lineFn_t fn, void *arg);
 
 /* ---- the console UART as the transport, ready made (src/nosh_uart.c) --------------- */
 

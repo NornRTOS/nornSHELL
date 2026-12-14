@@ -1,7 +1,8 @@
 /**
  * @file nosh.c
- * The shell: the task, the line editor, the tokenizer, the dispatcher and the built-in
- * `help`. Everything else is a command in its own file, linked in only when registered.
+ * The shell: the task, the line editor, the tokenizer, the dispatcher, the hand-over of
+ * whole lines to a command (nosh_grabLines) and the built-in `help`. Everything else is a
+ * command in its own file, linked in only when registered.
  */
 
 #include "nosh.h"
@@ -29,11 +30,23 @@ static bool _lastWasCr = false;
 static bool _overflow = false;
 
 static const char _prompt[] NOSH_PROGMEM = NOSH_CFG_PROMPT;
+static const char _grabPrompt[] NOSH_PROGMEM = NOSH_CFG_GRAB_PROMPT;
+
+/** A command that takes the following lines (nosh_grabLines), or NULL. */
+static nosh_lineFn_t _grabFn = NULL;
+static void *_grabArg = NULL;
 
 
 static void prompt(void)
 {
-    nosh_putsP(_prompt);
+    nosh_putsP(_grabFn != NULL ? _grabPrompt : _prompt);
+}
+
+
+void nosh_grabLines(nosh_lineFn_t fn, void *arg)
+{
+    _grabFn = fn;
+    _grabArg = arg;
 }
 
 
@@ -111,6 +124,12 @@ static void feed(char c)
             nosh_putsP(NOSH_STR("nosh: line too long"));
             nosh_putEol();
             _overflow = false;
+        }
+        else if(_grabFn != NULL)
+        {
+            _line[_lineLen] = '\0';
+            if(!_grabFn(_line, _grabArg))
+                _grabFn = NULL;
         }
         else
             runLine();

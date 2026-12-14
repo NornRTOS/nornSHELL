@@ -5,8 +5,9 @@
  * gone back to polling, the output is checked against what the lines should have
  * produced. Covers nosh_enable()'s checks, the line editor (CRLF, backspace, Ctrl-U,
  * overflow), the tokenizer (argc, runs of spaces, too many arguments), `help`, an
- * unknown command, that a command sees its arguments, and the `log` command against
- * nornCore's log level (hal/log.h on the host HAL).
+ * unknown command, that a command sees its arguments, a command that takes the following
+ * lines (nosh_grabLines) until a `.`, and the `log` command against nornCore's log level
+ * (hal/log.h on the host HAL).
  */
 
 #include <stdio.h>
@@ -76,7 +77,14 @@ static const char _script[] =
     "log error\r"
     "log tst warning\r"                     /* one module */
     "log nosuch 2\r"
-    "log info\r";                           /* the global level and the module's */
+    "log info\r"                            /* the global level and the module's */
+    "grab\r"                                 /* takes the following lines */
+    "first line\r"
+    "  two  words \r"                        /* as typed, not tokenized */
+    "0123456789012345678901234567890123456789012345678901234567890123456789\r" /* too long: reported, not handed over */
+    "\r"                                     /* an empty line is a line */
+    ".\r"                                    /* the end */
+    "echo after grab\r";
 static size_t _scriptPos = 0;
 static bool _spent = false;
 
@@ -133,6 +141,40 @@ static void cmdEcho(uint8_t argc, const char *const argv[])
 NOSH_CMD_STATIC(_cmdEcho, "echo", "print the arguments", cmdEcho);
 NOSH_CMD_STATIC(_cmdSilent, "silent", "", cmdEcho);
 
+/* ---- a command that takes the following lines until a single '.' --------------------- */
+
+static unsigned _grabbed;
+
+static bool grabLine(const char *line, void *arg)
+{
+    if(arg != &_grabbed)
+        return false;
+    if(line[0] == '.'  &&  line[1] == '\0')
+    {
+        nosh_putsP(NOSH_STR("grab done "));
+        nosh_putU32(_grabbed);
+        nosh_putsP(NOSH_STR(" lines"));
+        nosh_putEol();
+        return false;
+    }
+    ++ _grabbed;
+    nosh_putsP(NOSH_STR("line["));
+    nosh_puts(line);
+    nosh_putc(']');
+    nosh_putEol();
+    return true;
+}
+
+static void cmdGrab(uint8_t argc, const char *const argv[])
+{
+    (void)argc; (void)argv;
+    _grabbed = 0;
+    nosh_putsP(NOSH_STR("grab: lines until '.'"));
+    nosh_putEol();
+    nosh_grabLines(grabLine, &_grabbed);
+}
+NOSH_CMD_STATIC(_cmdGrab, "grab", "", cmdGrab);
+
 /* ---- the partner task: blocks on a semaphore with a long timeout, occupies slot 1 ---- */
 
 static void partner(void *arg)
@@ -184,6 +226,7 @@ static void checkOutput(void)
     p = strstr(_out, "help      list the commands\r\n"
                      "echo      print the arguments\r\n"
                      "silent\r\n"
+                     "grab\r\n"
                      "uptime    time since start, tick, reset cause\r\n"
                      "ps        list the tasks\r\n"
                      "mem       stacks and heap\r\n"
@@ -231,8 +274,19 @@ static void checkOutput(void)
     CHECK(countOf("log: nosuch: no such module\r\n") == 1u);
     CHECK(tst_log_level == LOG_INFO  &&  log_level == LOG_INFO);     /* `log info` set both */
 
-    /* One prompt per line (26 lines) plus the first one; CRLF did not make an extra. */
-    CHECK(countOf("nosh> ") == 27u);
+    /* grab: the lines went to the command as typed, the empty one too, the long one was
+       reported instead, the '.' ended it and the next line was a command again. The
+       prompt was "> " after `grab` and after each grabbed line (5), "nosh> " otherwise. */
+    CHECK(strstr(_out, "grab: lines until '.'\r\n") != NULL);
+    CHECK(strstr(_out, "line[first line]\r\n") != NULL);
+    CHECK(strstr(_out, "line[  two  words ]\r\n") != NULL);
+    CHECK(strstr(_out, "line[]\r\n") != NULL);
+    CHECK(countOf("nosh: line too long\r\n") == 2u);
+    CHECK(strstr(_out, "grab done 3 lines\r\n") != NULL);
+    CHECK(strstr(_out, "argc=3 [after] [grab]\r\n") != NULL);
+    CHECK(countOf("\r\n> ") == 5u);
+    /* One prompt per line (33 lines) plus the first one; CRLF did not make an extra. */
+    CHECK(countOf("nosh> ") == 29u);
 
     /* uptime: a fraction of a second has passed (one tick per idle loop), the tick and
        the rate are printed, and a reset cause word follows. */
@@ -316,6 +370,7 @@ int main(void)
 
     nosh_add(&_cmdEcho);
     nosh_add(&_cmdSilent);
+    nosh_add(&_cmdGrab);
     nosh_add(&nosh_cmd_uptime);
     nosh_add(&nosh_cmd_ps);
     nosh_add(&nosh_cmd_mem);
